@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tumbuh</title>
+<style>
+:root{--bg:#faf9f6;--card:#fff;--ink:#1f2328;--mute:#6b7280;--line:#e7e5e0;--acc:#2f7d5b;--acc2:#e6f2ec;--l1:#cfe8da;--l2:#8cc7a9;--l3:#2f7d5b}
+@media(prefers-color-scheme:dark){:root{--bg:#121413;--card:#1a1d1c;--ink:#e8ecea;--mute:#9aa3a0;--line:#2a2f2d;--acc:#4fb287;--acc2:#1d2b25;--l1:#21382d;--l2:#2f6a4e;--l3:#4fb287}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:84px}
+main{max-width:720px;margin:0 auto;padding:20px 16px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:0 0 10px}
+.sub{color:var(--mute);margin:0 0 18px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.stat{background:var(--acc2);border-radius:12px;padding:12px}
+.stat b{display:block;font-size:24px}.stat span{font-size:13px;color:var(--mute)}
+.row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}.row .grow{flex:1;min-width:0}
+.mute{color:var(--mute);font-size:13px}
+input,select,textarea,button{font:inherit;color:inherit}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);margin-bottom:8px}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 14px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.x{border:0;background:none;color:var(--mute);padding:4px 8px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk{width:26px;height:26px;border-radius:8px;border:2px solid var(--line);background:none;padding:0;flex:none}
+.chk.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;background:var(--acc)}
+.heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,1fr);gap:3px}
+.heat i{aspect-ratio:1;border-radius:3px;background:var(--line)}
+.heat .e{background:transparent}.heat .l1{background:var(--l1)}.heat .l2{background:var(--l2)}.heat .l3{background:var(--l3)}
+.timer{font-size:44px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;margin:6px 0}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+nav button{border:0;background:none;display:flex;flex-direction:column;align-items:center;font-size:12px;color:var(--mute);padding:6px 10px;border-radius:10px}
+nav button span{font-size:20px}
+nav button.on{color:var(--acc);background:var(--acc2)}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+const KEY='tumbuh.v1';
+const def=()=>({habits:[{id:'h1',name:'Tidur sebelum jam 23.00'},{id:'h2',name:'Minum 8 gelas air'},{id:'h3',name:'Jurnal singkat'}],habitLog:{},workouts:[],books:[],readLog:[],learn:[]});
+let S=(()=>{try{const s=JSON.parse(localStorage.getItem(KEY));if(s)return Object.assign(def(),s)}catch(e){}return def()})();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const uid=()=>Math.random().toString(36).slice(2,9);
+const pad=n=>String(n).padStart(2,'0');
+const fmt=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const addDays=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const today=()=>fmt(new Date());
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tabs=[['home','🏠','Beranda'],['habit','✅','Kebiasaan'],['fit','💪','Olahraga'],['read','📚','Baca'],['learn','🧠','Belajar']];
+let tab='home',timer=null;
+
+function activity(d){
+  return (S.habitLog[d]||[]).length+S.workouts.filter(x=>x.date===d).length+S.readLog.filter(x=>x.date===d).length+S.learn.filter(x=>x.date===d).length;
+}
+function streak(){
+  let s=0,gaps=0;
+  for(let i=0;i<400;i++){
+    const d=fmt(addDays(new Date(),-i));
+    if(activity(d)>0){s++;gaps=0}
+    else{ if(i===0)continue; gaps++; if(gaps>1)break; }
+  }
+  return s;
+}
+function weekStats(){
+  const days=[...Array(7)].map((_,i)=>fmt(addDays(new Date(),-i)));
+  const inW=d=>days.includes(d);
+  const hp=S.habits.length?Math.round(days.reduce((a,d)=>a+(S.habitLog[d]||[]).filter(id=>S.habits.some(h=>h.id===id)).length,0)/(S.habits.length*7)*100):0;
+  return{
+    workouts:S.workouts.filter(x=>inW(x.date)).length,
+    pages:S.readLog.filter(x=>inW(x.date)).reduce((a,x)=>a+x.pages,0),
+    learn:S.learn.filter(x=>inW(x.date)).reduce((a,x)=>a+x.min,0),
+    habit:hp
+  };
+}
+function heatmap(){
+  const now=new Date(),idx=(now.getDay()+6)%7,start=addDays(now,-(14*7+idx));
+  let h='';
+  for(let i=0;i<15*7;i++){
+    const d=addDays(start,i);
+    if(d>now){h+='<i class="e"></i>';continue}
+    const c=activity(fmt(d));
+    h+=`<i class="${c>=4?'l3':c>=2?'l2':c>=1?'l1':''}" title="${fmt(d)}: ${c} aktivitas"></i>`;
+  }
+  return `<div class="heat">${h}</div>`;
+}
+function listDel(list,id){return `<button class="x" data-act="del" data-list="${list}" data-id="${id}" aria-label="Hapus">✕</button>`}
+
+const views={
+  home(){
+    const w=weekStats(),t=today(),done=(S.habitLog[t]||[]).length;
+    return `<h1>Halo 👋</h1><p class="sub">Langkah kecil setiap hari. Libur satu hari tidak memutus rantai.</p>
+    <div class="grid">
+      <div class="stat"><b>${streak()} hari</b><span>Streak aktif</span></div>
+      <div class="stat"><b>${done}/${S.habits.length}</b><span>Kebiasaan hari ini</span></div>
+    </div><div style="height:14px"></div>
+    <div class="card"><h2>Ringkasan 7 hari terakhir</h2>
+      <div class="grid">
+        <div class="stat"><b>${w.workouts}x</b><span>Olahraga</span></div>
+        <div class="stat"><b>${w.pages}</b><span>Halaman dibaca</span></div>
+        <div class="stat"><b>${w.learn} mnt</b><span>Waktu belajar</span></div>
+        <div class="stat"><b>${w.habit}%</b><span>Konsistensi kebiasaan</span></div>
+      </div></div>
+    <div class="card"><h2>Aktivitas 15 minggu</h2>${heatmap()}</div>
+    <div class="card"><h2>Cadangan data</h2><p class="mute">Data tersimpan di browser ini saja. Ekspor secara berkala.</p>
+      <div class="tools"><button data-act="export">Ekspor JSON</button><button data-act="import">Impor JSON</button></div></div>`;
+  },
+  habit(){
+    const t=today(),log=S.habitLog[t]||[];
+    return `<h1>Kebiasaan</h1><p class="sub">Centang yang sudah dilakukan hari ini.</p>
+    <div class="card">${S.habits.map(h=>`<div class="row">
+      <button class="chk ${log.includes(h.id)?'on':''}" data-act="toggle" data-id="${h.id}">${log.includes(h.id)?'✓':''}</button>
+      <div class="grow">${esc(h.name)}</div>${listDel('habits',h.id)}</div>`).join('')||'<p class="mute">Belum ada kebiasaan.</p>'}</div>
+    <form class="card" data-form="habit"><h2>Tambah kebiasaan</h2>
+      <input name="name" placeholder="Contoh: Meditasi 5 menit" required><button class="pri">Tambah</button></form>`;
+  },
+  fit(){
+    return `<h1>Olahraga</h1><p class="sub">Catat setiap sesi, sekecil apa pun.</p>
+    <form class="card" data-form="workout"><h2>Catat latihan</h2>
+      <div class="two"><select name="type"><option>Lari</option><option>Jalan kaki</option><option>Gym</option><option>Bodyweight</option><option>Bersepeda</option><option>Yoga</option><option>Lainnya</option></select>
+      <input name="min" type="number" min="1" placeholder="Durasi (menit)" required></div>
+      <input name="note" placeholder="Catatan (opsional)"><button class="pri">Simpan</button></form>
+    <div class="card"><h2>Riwayat</h2>${[...S.workouts].reverse().slice(0,30).map(w=>`<div class="row"><div class="grow"><b>${esc(w.type)}</b> · ${w.min} menit<div class="mute">${w.date}${w.note?' · '+esc(w.note):''}</div></div>${listDel('workouts',w.id)}</div>`).join('')||'<p class="mute">Belum ada catatan.</p>'}</div>`;
+  },
+  read(){
+    return `<h1>Baca</h1><p class="sub">Target realistis: 10-20 halaman sehari.</p>
+    <form class="card" data-form="book"><h2>Tambah buku</h2>
+      <div class="two"><input name="title" placeholder="Judul buku" required><input name="total" type="number" min="1" placeholder="Total halaman" required></div>
+      <button class="pri">Tambah</button></form>
+    ${S.books.map(b=>{const p=Math.min(100,Math.round(b.page/b.total*100));return `<div class="card">
+      <div class="row" style="border:0;padding:0"><div class="grow"><b>${esc(b.title)}</b><div class="mute">${b.page}/${b.total} halaman · ${p}%${p>=100?' · Selesai 🎉':''}</div></div>${listDel('books',b.id)}</div>
+      <div class="bar"><i style="width:${p}%"></i></div>
+      ${p<100?`<form data-form="read" data-id="${b.id}" class="two"><input name="pages" type="number" min="1" placeholder="Halaman dibaca hari ini" required><button class="pri">Tambah</button></form>`:''}</div>`}).join('')}`;
+  },
+  learn(){
+    const left=timer?Math.max(0,Math.ceil((timer.end-Date.now())/1000)):25*60;
+    return `<h1>Belajar</h1><p class="sub">Fokus 25 menit, lalu istirahat.</p>
+    <div class="card"><h2>Timer fokus</h2><div class="timer" id="tm">${pad(Math.floor(left/60))}:${pad(left%60)}</div>
+      ${timer?`<p class="mute" style="text-align:center">Topik: ${esc(timer.topic)}</p><button data-act="stop" style="width:100%">Batalkan</button>`
+      :`<form data-form="timer"><input name="topic" placeholder="Topik yang dipelajari" required><button class="pri" style="width:100%">Mulai 25 menit</button></form>`}</div>
+    <form class="card" data-form="learn"><h2>Catat manual</h2>
+      <div class="two"><input name="topic" placeholder="Topik" required><input name="min" type="number" min="1" placeholder="Menit" required></div>
+      <textarea name="note" rows="2" placeholder="Hari ini saya belajar..."></textarea><button class="pri">Simpan</button></form>
+    <div class="card"><h2>Riwayat</h2>${[...S.learn].reverse().slice(0,30).map(l=>`<div class="row"><div class="grow"><b>${esc(l.topic)}</b> · ${l.min} menit<div class="mute">${l.date}${l.note?' · '+esc(l.note):''}</div></div>${listDel('learn',l.id)}</div>`).join('')||'<p class="mute">Belum ada catatan.</p>'}</div>`;
+  }
+};
+
+function render(){
+  document.getElementById('app').innerHTML=views[tab]();
+  document.getElementById('nav').innerHTML=tabs.map(([k,i,l])=>`<button class="${k===tab?'on':''}" data-tab="${k}"><span>${i}</span>${l}</button>`).join('');
+}
+const handlers={
+  habit:d=>S.habits.push({id:uid(),name:d.name.trim()}),
+  workout:d=>S.workouts.push({id:uid(),date:today(),type:d.type,min:+d.min,note:d.note.trim()}),
+  book:d=>S.books.push({id:uid(),title:d.title.trim(),total:+d.total,page:0}),
+  read:(d,id)=>{const b=S.books.find(x=>x.id===id);if(!b)return;const n=Math.min(+d.pages,b.total-b.page);if(n<=0)return;b.page+=n;S.readLog.push({id:uid(),date:today(),bookId:id,pages:n})},
+  learn:d=>S.learn.push({id:uid(),date:today(),topic:d.topic.trim(),min:+d.min,note:d.note.trim()}),
+  timer:d=>{timer={end:Date.now()+25*60*1000,topic:d.topic.trim()}}
+};
+document.addEventListener('submit',e=>{
+  const f=e.target;if(!f.dataset.form)return;e.preventDefault();
+  handlers[f.dataset.form](Object.fromEntries(new FormData(f)),f.dataset.id);save();render();
+});
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-tab]');if(t){tab=t.dataset.tab;render();window.scrollTo(0,0);return}
+  const a=e.target.closest('[data-act]');if(!a)return;
+  const act=a.dataset.act,id=a.dataset.id;
+  if(act==='toggle'){const d=today(),l=S.habitLog[d]||[];S.habitLog[d]=l.includes(id)?l.filter(x=>x!==id):[...l,id]}
+  else if(act==='del'){if(!confirm('Hapus item ini?'))return;S[a.dataset.list]=S[a.dataset.list].filter(x=>x.id!==id)}
+  else if(act==='stop'){timer=null}
+  else if(act==='export'){const b=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});const u=URL.createObjectURL(b);const l=document.createElement('a');l.href=u;l.download='tumbuh-'+today()+'.json';l.click();URL.revokeObjectURL(u);return}
+  else if(act==='import'){const i=document.createElement('input');i.type='file';i.accept='application/json';i.onchange=()=>{const r=new FileReader();r.onload=()=>{try{S=Object.assign(def(),JSON.parse(r.result));save();render()}catch(x){alert('File tidak valid')}};r.readAsText(i.files[0])};i.click();return}
+  save();render();
+});
+setInterval(()=>{
+  if(!timer)return;
+  const left=Math.max(0,Math.ceil((timer.end-Date.now())/1000));
+  const el=document.getElementById('tm');if(el)el.textContent=pad(Math.floor(left/60))+':'+pad(left%60);
+  if(left===0){S.learn.push({id:uid(),date:today(),topic:timer.topic,min:25,note:'Sesi fokus'});timer=null;save();render();alert('Sesi fokus selesai! Istirahat 5 menit.')}
+},1000);
+render();
+</script>
+</body>
+</html>
